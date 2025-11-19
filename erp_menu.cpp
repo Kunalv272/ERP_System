@@ -66,6 +66,62 @@ struct GradeDescComp {
     }
 };
 
+// -------------------- Student class template --------------------
+template<typename RollT, typename CourseCodeT>
+class Student {
+private:
+    string name_;
+    RollT roll_;
+    string branch_;
+    int start_year_;
+    vector<CourseRecord<CourseCodeT>> current_courses_;
+    vector<CourseRecord<CourseCodeT>> previous_courses_;
+public:
+    Student(string name, RollT roll, string branch, int start_year)
+        : name_(move(name)), roll_(roll), branch_(move(branch)), start_year_(start_year) {}
+    const string& name() const { return name_; }
+    const RollT& roll() const { return roll_; }
+    const string& branch() const { return branch_; }
+    int start_year() const { return start_year_; }
+    void addCurrentCourse(const CourseCodeT &c) { current_courses_.emplace_back(c, -1.0); }
+    void addPreviousCourse(const CourseCodeT &c, double grade) { previous_courses_.emplace_back(c, grade); }
+    pair<bool,double> getGradeIfPresent(const CourseCodeT &c) const {
+        for (const auto &r : previous_courses_) if (r.code == c) return {true,r.grade};
+        return {false, -1.0};
+    }
+    // expose previous courses iteration safely
+    const vector<CourseRecord<CourseCodeT>>& previousCourses() const { return previous_courses_; }
+    const vector<CourseRecord<CourseCodeT>>& currentCourses() const { return current_courses_; }
+    void printBrief(ostream &os) const {
+        os << "[" << name_ << " | roll: ";
+        if constexpr (is_same<RollT,string>::value) os << roll_;
+        else os << roll_;
+        os << " | branch: " << branch_ << " | sy: " << start_year_ << "]";
+    }
+    // print full (useful for saving csv)
+    string toCSVRow() const {
+        ostringstream os;
+        os << name_ << ",";
+        if constexpr (is_same<RollT,string>::value) os << roll_;
+        else os << roll_;
+        os << "," << branch_ << "," << start_year_ << ",";
+        // current courses
+        for (size_t i=0;i<current_courses_.size();++i){
+            if (i) os << ";";
+            if constexpr (is_same<CourseCodeT,string>::value) os << current_courses_[i].code;
+            else os << current_courses_[i].code;
+        }
+        os << ",";
+        for (size_t i=0;i<previous_courses_.size();++i){
+            if (i) os << ";";
+            if constexpr (is_same<CourseCodeT,string>::value) os << previous_courses_[i].code;
+            else os << previous_courses_[i].code;
+            os << ":" << fixed << setprecision(1) << previous_courses_[i].grade;
+        }
+        return os.str();
+    }
+};
+
 
 // -------------------- Utility functions to generate demo data --------------------
 vector<string> sample_names_first = {"Aarav","Vivaan","Aditya","Vihaan","Arjun","Sai","Anaya","Isha","Sakshi","Neha","Rohan","Karan","Aditi","Priya","Rhea","Arnav","Kriti","Tanvi","Meera","Kabir","Dev","Esha","Sameer","Maya","Tanya","Nikhil","Divya","Ritu","Kunal","Pooja"};
