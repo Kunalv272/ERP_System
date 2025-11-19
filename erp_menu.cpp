@@ -122,6 +122,51 @@ public:
     }
 };
 
+// -------------------- CSV parsing (templated) --------------------
+template<typename RollT, typename CourseCodeT>
+shared_ptr<Student<RollT,CourseCodeT>> parseStudentCSVLine(const string &line) {
+    // expected: name,roll,branch,start_year,current_courses,previous_courses
+    string s = line;
+    vector<string> cols;
+    string cur;
+    stringstream ss(s);
+    while (getline(ss, cur, ',')) cols.push_back(trim(cur));
+    if (cols.size() < 6) throw runtime_error("CSV line incomplete");
+    string name = cols[0];
+    RollT roll = convertFromString<RollT>(cols[1]);
+    string branch = cols[2];
+    int sy = stoi(cols[3]);
+    auto stud = make_shared<Student<RollT,CourseCodeT>>(name, roll, branch, sy);
+    // current
+    if (!cols[4].empty()) {
+        stringstream cs(cols[4]);
+        string t;
+        while (getline(cs, t, ';')) {
+            t = trim(t);
+            if (t.empty()) continue;
+            CourseCodeT code = convertFromString<CourseCodeT>(t);
+            stud->addCurrentCourse(code);
+        }
+    }
+    // previous
+    if (!cols[5].empty()) {
+        stringstream ps(cols[5]);
+        string t;
+        while (getline(ps, t, ';')) {
+            t = trim(t);
+            if (t.empty()) continue;
+            auto pos = t.find(':');
+            if (pos==string::npos) continue;
+            string code_s = trim(t.substr(0,pos));
+            string g_s = trim(t.substr(pos+1));
+            CourseCodeT code = convertFromString<CourseCodeT>(code_s);
+            double g = stod(g_s);
+            stud->addPreviousCourse(code, g);
+        }
+    }
+    return stud;
+}
+
 
 // -------------------- Utility functions to generate demo data --------------------
 vector<string> sample_names_first = {"Aarav","Vivaan","Aditya","Vihaan","Arjun","Sai","Anaya","Isha","Sakshi","Neha","Rohan","Karan","Aditi","Priya","Rhea","Arnav","Kriti","Tanvi","Meera","Kabir","Dev","Esha","Sameer","Maya","Tanya","Nikhil","Divya","Ritu","Kunal","Pooja"};
