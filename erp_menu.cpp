@@ -51,34 +51,20 @@ struct CourseRecord {
 
 
 
-// -------------------- Course index types --------------------
-template<typename RollT, typename CourseCodeT>
-struct CourseIndexEntry {
-    shared_ptr<Student<RollT,CourseCodeT>> student;
-    double grade;
-};
-template<typename RollT, typename CourseCodeT>
-struct GradeDescComp {
-    bool operator()(const CourseIndexEntry<RollT,CourseCodeT> &a,
-                    const CourseIndexEntry<RollT,CourseCodeT> &b) const {
-        if (a.grade != b.grade) return a.grade > b.grade;
-        return a.student->name() < b.student->name();
-    }
-};
 
 // -------------------- Student class template --------------------
 template<typename RollT, typename CourseCodeT>
 class Student {
-private:
+    private:
     string name_;
     RollT roll_;
     string branch_;
     int start_year_;
     vector<CourseRecord<CourseCodeT>> current_courses_;
     vector<CourseRecord<CourseCodeT>> previous_courses_;
-public:
+    public:
     Student(string name, RollT roll, string branch, int start_year)
-        : name_(move(name)), roll_(roll), branch_(move(branch)), start_year_(start_year) {}
+    : name_(move(name)), roll_(roll), branch_(move(branch)), start_year_(start_year) {}
     const string& name() const { return name_; }
     const RollT& roll() const { return roll_; }
     const string& branch() const { return branch_; }
@@ -119,6 +105,20 @@ public:
             os << ":" << fixed << setprecision(1) << previous_courses_[i].grade;
         }
         return os.str();
+    }
+};
+// -------------------- Course index types --------------------
+template<typename RollT, typename CourseCodeT>
+struct CourseIndexEntry {
+    shared_ptr<Student<RollT,CourseCodeT>> student;
+    double grade;
+};
+template<typename RollT, typename CourseCodeT>
+struct GradeDescComp {
+    bool operator()(const CourseIndexEntry<RollT,CourseCodeT> &a,
+                    const CourseIndexEntry<RollT,CourseCodeT> &b) const {
+        if (a.grade != b.grade) return a.grade > b.grade;
+        return a.student->name() < b.student->name();
     }
 };
 
@@ -210,6 +210,43 @@ vector<pair<string,double>> pickPreviousCourses() {
         }
     }
     return out;
+}
+// -------------------- Parallel sort helper --------------------
+mutex cout_mtx;
+template<typename RollT, typename CourseCodeT>
+void parallelSortStudents(vector< shared_ptr<Student<RollT,CourseCodeT>> > &arr,
+                          function<bool(const shared_ptr<Student<RollT,CourseCodeT>>&,
+                                         const shared_ptr<Student<RollT,CourseCodeT>>&)> cmp)
+{
+    size_t n = arr.size();
+    if (n <= 1) return;
+    vector< shared_ptr<Student<RollT,CourseCodeT>> > tmp = arr;
+    size_t mid = n/2;
+    chrono::duration<double> t1(0), t2(0);
+    auto sortRange = [&](size_t L, size_t R, chrono::duration<double>& measured, int tid){
+        auto start = chrono::steady_clock::now();
+        sort(tmp.begin()+L, tmp.begin()+R, cmp);
+        auto end = chrono::steady_clock::now();
+        measured = end - start;
+        lock_guard<mutex> lk(cout_mtx);
+        cout << "Thread " << tid << " sorted range [" << L << "," << R << ") in "
+             << fixed << setprecision(6) << measured.count() << " seconds\n";
+    };
+    thread th1(sortRange, 0, mid, ref(t1), 1);
+    thread th2(sortRange, mid, n, ref(t2), 2);
+    th1.join();
+    th2.join();
+    // merge
+    vector< shared_ptr<Student<RollT,CourseCodeT>> > merged;
+    merged.reserve(n);
+    size_t i=0,j=mid;
+    while (i<mid && j<n) {
+        if (cmp(tmp[i], tmp[j])) merged.push_back(tmp[i++]);
+        else merged.push_back(tmp[j++]);
+    }
+    while (i<mid) merged.push_back(tmp[i++]);
+    while (j<n) merged.push_back(tmp[j++]);
+    arr = move(merged);
 }
 
 // -------------------- Menu-driven application --------------------
